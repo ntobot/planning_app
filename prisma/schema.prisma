@@ -1,0 +1,160 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  ADMIN
+  CLIENT
+  TECHNICIAN
+  PLANNER
+}
+
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum InterventionPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String?
+  password  String
+  role      UserRole
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  buildings         Building[]
+  interventionRequests InterventionRequest[]
+  assignedTasks     TaskAssignment[]
+  comments          Comment[]
+  createdTasks      Task[] @relation("TaskCreator")
+  
+  @@map("users")
+}
+
+model Building {
+  id          String   @id @default(cuid())
+  name        String
+  address     String
+  description String?
+  clientId    String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  client               User?               @relation(fields: [clientId], references: [id])
+  interventionRequests InterventionRequest[]
+  
+  @@map("buildings")
+}
+
+model InterventionRequest {
+  id          String              @id @default(cuid())
+  subject     String
+  description String
+  priority    InterventionPriority @default(MEDIUM)
+  status      String              @default("PENDING")
+  buildingId  String
+  clientId    String
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+
+  // Relations
+  building Building @relation(fields: [buildingId], references: [id])
+  client   User    @relation(fields: [clientId], references: [id])
+  task     Task?
+  files    File[]
+  
+  @@map("intervention_requests")
+}
+
+model Task {
+  id          String     @id @default(cuid())
+  subject     String
+  description String?
+  status      TaskStatus @default(TODO)
+  estimatedDuration Int   // in minutes
+  scheduledAt DateTime?
+  completedAt DateTime?
+  interventionRequestId String? @unique
+  createdById String
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  // Relations
+  interventionRequest InterventionRequest? @relation(fields: [interventionRequestId], references: [id])
+  createdBy           User                 @relation("TaskCreator", fields: [createdById], references: [id])
+  assignments         TaskAssignment[]
+  comments            Comment[]
+  files               File[]
+  
+  @@map("tasks")
+}
+
+model TaskAssignment {
+  id         String   @id @default(cuid())
+  taskId     String
+  technicianId String
+  assignedAt DateTime @default(now())
+  
+  // Relations
+  task       Task       @relation(fields: [taskId], references: [id])
+  technician User       @relation(fields: [technicianId], references: [id])
+  
+  @@unique([taskId, technicianId])
+  @@map("task_assignments")
+}
+
+model Comment {
+  id        String   @id @default(cuid())
+  content   String
+  taskId    String
+  authorId  String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  task   Task   @relation(fields: [taskId], references: [id])
+  author User   @relation(fields: [authorId], references: [id])
+  
+  @@map("comments")
+}
+
+model File {
+  id        String   @id @default(cuid())
+  filename  String
+  originalName String
+  path      String
+  size      Int
+  mimeType  String
+  taskId    String?
+  interventionRequestId String?
+  createdAt DateTime @default(now())
+
+  // Relations
+  task               Task?               @relation(fields: [taskId], references: [id])
+  interventionRequest InterventionRequest? @relation(fields: [interventionRequestId], references: [id])
+  
+  @@map("files")
+}
